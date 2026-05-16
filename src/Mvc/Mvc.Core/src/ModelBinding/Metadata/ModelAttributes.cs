@@ -44,6 +44,7 @@ public class ModelAttributes
         IEnumerable<object>? propertyAttributes,
         IEnumerable<object>? parameterAttributes)
     {
+        // TODO consider also interning, or optimizing empty arrays
         if (propertyAttributes != null)
         {
             // Represents a property
@@ -51,7 +52,7 @@ public class ModelAttributes
 
             PropertyAttributes = propertyAttributes.ToArray();
             TypeAttributes = typeAttributes.ToArray();
-            Attributes = PropertyAttributes.Concat(TypeAttributes).ToArray();
+            Attributes = Combine(PropertyAttributes, TypeAttributes);
         }
         else if (parameterAttributes != null)
         {
@@ -60,7 +61,7 @@ public class ModelAttributes
 
             ParameterAttributes = parameterAttributes.ToArray();
             TypeAttributes = typeAttributes.ToArray();
-            Attributes = ParameterAttributes.Concat(TypeAttributes).ToArray();
+            Attributes = Combine(ParameterAttributes, TypeAttributes);
         }
         else if (typeAttributes != null)
         {
@@ -69,6 +70,13 @@ public class ModelAttributes
         else
         {
             Attributes = Array.Empty<object>();
+        }
+
+        static IReadOnlyList<object> Combine(IReadOnlyList<object> a, IReadOnlyList<object> b)
+        {
+            if (a.Count == 0) { return b; }
+            if (b.Count == 0) { return a; }
+            return a.Concat(b).ToArray();
         }
     }
 
