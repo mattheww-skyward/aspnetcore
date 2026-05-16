@@ -38,6 +38,7 @@ internal static class ControllerActionDescriptorBuilder
     {
         private IList<FilterDescriptor> GlobalFilters { get; set; } = null!;
         private IList<FilterDescriptor> ControllerAndGlobalFilters { get; set; } = null!;
+        private List<ParameterDescriptor> BoundProperties { get; set; } = null!;
         public void VisitApplication(ApplicationModel application)
         {
             GlobalFilters = application.Filters
@@ -59,6 +60,10 @@ internal static class ControllerActionDescriptorBuilder
                     .OrderBy(d => d, FilterDescriptorOrderComparer.Comparer)
                     .ToList();
             }
+
+            BoundProperties = controller.ControllerProperties
+                .Where(p => p.BindingInfo != null)
+                .Select(CreateParameterDescriptor)
                 .ToList();
         }
 
@@ -72,7 +77,7 @@ internal static class ControllerActionDescriptorBuilder
 
             actionDescriptor.ControllerName = controller.ControllerName;
             actionDescriptor.ControllerTypeInfo = controller.ControllerType;
-            AddControllerPropertyDescriptors(actionDescriptor, controller);
+            AddControllerPropertyDescriptors(actionDescriptor, BoundProperties);
 
             AddActionConstraints(actionDescriptor, selector);
             AddEndpointMetadata(actionDescriptor, selector);
@@ -86,12 +91,9 @@ internal static class ControllerActionDescriptorBuilder
             return actionDescriptor;
         }
 
-        private static void AddControllerPropertyDescriptors(ActionDescriptor actionDescriptor, ControllerModel controller)
+        private static void AddControllerPropertyDescriptors(ActionDescriptor actionDescriptor, IList<ParameterDescriptor> boundControllerProperties)
         {
-            actionDescriptor.BoundProperties = controller.ControllerProperties
-                .Where(p => p.BindingInfo != null)
-                .Select(CreateParameterDescriptor)
-                .ToList();
+            actionDescriptor.BoundProperties = boundControllerProperties;
         }
 
         private static void AddParameterDescriptors(ActionDescriptor actionDescriptor, ActionModel action)
