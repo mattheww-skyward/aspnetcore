@@ -52,9 +52,13 @@ internal static class ControllerActionDescriptorBuilder
             {
                 ControllerAndGlobalFilters = GlobalFilters;
             }
-            ControllerAndGlobalFilters = GlobalFilters.Concat(
-                controller.Filters.Select(f => new FilterDescriptor(f, FilterScope.Controller)))
-                .OrderBy(d => d, FilterDescriptorOrderComparer.Comparer)
+            else
+            {
+                ControllerAndGlobalFilters = GlobalFilters.Concat(
+                    controller.Filters.Select(f => new FilterDescriptor(f, FilterScope.Controller)))
+                    .OrderBy(d => d, FilterDescriptorOrderComparer.Comparer)
+                    .ToList();
+            }
                 .ToList();
         }
 
