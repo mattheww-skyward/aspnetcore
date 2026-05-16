@@ -8,6 +8,7 @@ using Microsoft.AspNetCore.Mvc.ActionConstraints;
 using Microsoft.AspNetCore.Mvc.Core;
 using Microsoft.Extensions.Internal;
 using Microsoft.Extensions.Options;
+using static Microsoft.AspNetCore.Mvc.ApplicationModels.ControllerActionDescriptorBuilder;
 
 namespace Microsoft.AspNetCore.Mvc.ApplicationModels;
 
@@ -51,9 +52,15 @@ internal sealed class ApplicationModelFactory
         return context.Result;
     }
 
-    public static List<TResult> Flatten<TResult>(
+    public static List<TResult> FlattenControllers<TResult>(
         ApplicationModel application,
-        Func<ApplicationModel, ControllerModel, ActionModel, SelectorModel, TResult> flattener)
+        Func<ApplicationModel, ControllerModel, ActionModel, SelectorModel, TResult> flattener) =>
+        FlattenControllers(application, (_application, _controller, callback) => callback(), flattener);
+
+    public static List<TResult> FlattenControllers<TResult>(
+        ApplicationModel application,
+        Action<ApplicationModel, ControllerModel, Action> controllerFlattener,
+        Func<ApplicationModel, ControllerModel, ActionModel, SelectorModel, TResult> selectorFlattener)
     {
         var results = new List<TResult>();
 
@@ -64,6 +71,76 @@ internal sealed class ApplicationModelFactory
 
         foreach (var controller in application.Controllers)
         {
+            controllerFlattener(application, controller, () =>
+            {
+                foreach (var action in controller.Actions)
+                {
+                    foreach (var selector in ActionAttributeRouteModel.FlattenSelectors(action))
+                    {
+                        // PostProcess attribute routes so we can observe any errors.
+                        ReplaceAttributeRouteTokens(controller, action, selector, routeTemplateErrors);
+
+                        // Add to the data structures we use to find errors.
+                        AddActionToMethodInfoMap(actionsByMethod, action, selector);
+                        AddActionToRouteNameMap(actionsByRouteName, action, selector);
+
+                        var result = selectorFlattener(application, controller, action, selector);
+                        Debug.Assert(result != null);
+
+                        results.Add(result);
+                    }
+                }
+            });
+        }
+
+        var attributeRoutingConfigurationErrors = new Dictionary<MethodInfo, string>();
+        foreach (var (method, actions) in actionsByMethod)
+        {
+            ValidateActionGroupConfiguration(
+                method,
+                actions,
+                attributeRoutingConfigurationErrors);
+        }
+
+        if (attributeRoutingConfigurationErrors.Count > 0)
+        {
+            var message = CreateAttributeRoutingAggregateErrorMessage(attributeRoutingConfigurationErrors.Values);
+
+            throw new InvalidOperationException(message);
+        }
+
+        var namedRoutedErrors = ValidateNamedAttributeRoutedActions(actionsByRouteName);
+        if (namedRoutedErrors.Count > 0)
+        {
+            var message = CreateAttributeRoutingAggregateErrorMessage(namedRoutedErrors);
+            throw new InvalidOperationException(message);
+        }
+
+        if (routeTemplateErrors.Count > 0)
+        {
+            var message = CreateAttributeRoutingAggregateErrorMessage(routeTemplateErrors);
+            throw new InvalidOperationException(message);
+        }
+
+        return results;
+    }
+
+    public static List<TResult> Flatten<TResult>(
+        ApplicationModel application,
+        IActionDescriptorBuilder<TResult> builder)
+    {
+        var results = new List<TResult>();
+
+        var actionsByMethod = new Dictionary<MethodInfo, List<(ActionModel, SelectorModel)>>();
+        var actionsByRouteName = new Dictionary<string, List<(ActionModel, SelectorModel)>>(StringComparer.OrdinalIgnoreCase);
+
+        var routeTemplateErrors = new List<string>();
+
+        builder.VisitApplication(application);
+
+        foreach (var controller in application.Controllers)
+        {
+            builder.VisitController(application, controller);
             foreach (var action in controller.Actions)
             {
                 foreach (var selector in ActionAttributeRouteModel.FlattenSelectors(action))
@@ -75,7 +152,7 @@ internal sealed class ApplicationModelFactory
                     AddActionToMethodInfoMap(actionsByMethod, action, selector);
                     AddActionToRouteNameMap(actionsByRouteName, action, selector);
 
-                    var result = flattener(application, controller, action, selector);
+                    var result = builder.VisitSelector(application, controller, action, selector);
                     Debug.Assert(result != null);
 
                     results.Add(result);
