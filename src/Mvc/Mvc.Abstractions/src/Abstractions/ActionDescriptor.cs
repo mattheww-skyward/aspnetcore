@@ -1,6 +1,7 @@
 // Licensed to the .NET Foundation under one or more agreements.
 // The .NET Foundation licenses this file to you under the MIT license.
 
+using System.Globalization;
 using Microsoft.AspNetCore.Mvc.ActionConstraints;
 using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.Routing;
@@ -17,15 +18,15 @@ public class ActionDescriptor
     /// </summary>
     public ActionDescriptor()
     {
-        Id = Guid.NewGuid().ToString();
-        Properties = new Dictionary<object, object?>();
-        RouteValues = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+        _id = Interlocked.Increment(ref _idCounter);
     }
 
+    private static int _idCounter;
+    private readonly int _id;
     /// <summary>
     /// Gets an id which uniquely identifies the action.
     /// </summary>
-    public string Id { get; }
+    public string Id => _id.ToString("X8", CultureInfo.InvariantCulture);
 
     /// <summary>
     /// Gets or sets the collection of route values that must be provided by routing
