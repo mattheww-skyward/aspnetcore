@@ -31,7 +31,7 @@ public class ActionDescriptor
     /// Gets or sets the collection of route values that must be provided by routing
     /// for the action to be selected.
     /// </summary>
-    public IDictionary<string, string?> RouteValues { get; set; }
+    public IDictionary<string, string?> RouteValues { get => field ??= new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase); set; }
 
     /// <summary>
     /// Gets or sets the <see cref="Routing.AttributeRouteInfo"/>.
@@ -72,7 +72,7 @@ public class ActionDescriptor
     /// <summary>
     /// Stores arbitrary metadata properties associated with the <see cref="ActionDescriptor"/>.
     /// </summary>
-    public IDictionary<object, object?> Properties { get; set; } = default!;
+    public IDictionary<object, object?> Properties { get => field ??= new Dictionary<object, object?>(); set; }
 
     internal IFilterMetadata[]? CachedReusableFilters { get; set; }
 }
