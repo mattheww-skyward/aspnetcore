@@ -2,7 +2,6 @@
 // The .NET Foundation licenses this file to you under the MIT license.
 
 using System.Collections;
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -27,7 +26,7 @@ public sealed class EndpointMetadataCollection : IReadOnlyList<object>
     public static readonly EndpointMetadataCollection Empty = new EndpointMetadataCollection(Array.Empty<object>());
 
     private readonly object[] _items;
-    private readonly ConcurrentDictionary<Type, object[]> _cache;
+    private Dictionary<Type, object[]> _cache;
 
     /// <summary>
     /// Creates a new <see cref="EndpointMetadataCollection"/>.
@@ -38,7 +37,7 @@ public sealed class EndpointMetadataCollection : IReadOnlyList<object>
         ArgumentNullException.ThrowIfNull(items);
 
         _items = items.ToArray();
-        _cache = new ConcurrentDictionary<Type, object[]>();
+        _cache = new Dictionary<Type, object[]>();
     }
 
     /// <summary>
@@ -122,7 +121,15 @@ public sealed class EndpointMetadataCollection : IReadOnlyList<object>
         }
 
         var results = matches == null ? Array.Empty<T>() : matches.ToArray();
-        _cache.TryAdd(typeof(T), results);
+        lock (_items)
+        {
+            if (!_cache.ContainsKey(typeof(T)))
+            {
+                var newCache = new Dictionary<Type, object[]>(_cache);
+                newCache.Add(typeof(T), results);
+                _cache = newCache;
+            }
+        }
         return results;
     }
 
